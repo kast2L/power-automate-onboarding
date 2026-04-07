@@ -49,29 +49,8 @@ Similar permission provisioning pattern for additional pay requests (bonuses, st
 - Department-based routing via lookup table
 - Error handling with email notification on failure
 
-## Flow Definition
-
-The `flow-definition.json` contains the full Logic Apps workflow definition for the New Hire Email Notifications flow. This is the `clientdata` payload stored in the Dataverse `workflows` entity, deployable via the Dataverse Web API:
-
-```http
-PATCH /api/data/v9.2/workflows({flow-id})
-Content-Type: application/json
-
-{
-  "clientdata": "<contents of flow-definition.json>"
-}
-```
-
 ## Technology Stack
 
 - **Microsoft Power Automate** — Cloud flow orchestration
 - **SharePoint Online** — Trigger source, data storage, security group management
 - **Office 365 Outlook** — Error notification emails
-- **Dataverse Web API** — Programmatic flow deployment and updates
-
-## Deployment Notes
-
-- Flow definitions are managed as JSON and deployed via the Dataverse Web API (`PATCH workflows.clientdata`)
-- Connection references must be configured per environment (SharePoint, Outlook)
-- Flows must be in the OFF state to update `clientdata`; re-enable after deployment
-- SharePoint security groups and department lookup lists must be pre-provisioned

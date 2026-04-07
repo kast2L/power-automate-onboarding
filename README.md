@@ -48,9 +48,3 @@ Similar permission provisioning pattern for additional pay requests (bonuses, st
 - Contributor-level SharePoint group assignment
 - Department-based routing via lookup table
 - Error handling with email notification on failure
-
-## Technology Stack
-
-- **Microsoft Power Automate** — Cloud flow orchestration
-- **SharePoint Online** — Trigger source, data storage, security group management
-- **Office 365 Outlook** — Error notification emails

@@ -1,50 +1,37 @@
-# Power Automate HR Onboarding Flows
+# Automating HR Onboarding with Power Automate
 
-Cloud flows built on Microsoft Power Platform for automating HR onboarding email notifications and permission provisioning. These flows trigger on SharePoint list events and orchestrate multi-recipient email notifications, department-based routing, and security group management.
+When a new employee joins the organization, several things need to happen fast — the supervisor needs onboarding instructions, finance needs compensation details, and the employee needs a welcome message with everything they need for day one. Doing this manually means delays, missed steps, and inconsistent communication.
 
-## Architecture
+These Power Automate cloud flows solve that by triggering automatically when HR creates a record in SharePoint, then handling all the routing and notifications without anyone having to remember who gets what.
 
-### 1. New Hire Email Notifications
+## New Hire Email Notifications
 
 ![New Hire Email Notifications Flow](screenshots/01-new-hire-email-notifications-flow.png)
 
-**Trigger:** SharePoint — When a new hire record is created
+This is the main flow. When a new hire record hits the list, it fires off three emails:
 
-Sends three email notifications when a new employee is onboarded:
+**Supervisor Email** — Goes to the hiring manager and onboarding ambassador. Includes a checklist: register the employee for orientation, set up their workspace, create a first-week agenda, and request system access. Links to onboarding resources are embedded so nobody has to go hunting.
 
-- **Supervisor Email** — Notifies the supervisor and onboarding ambassador with action items: register the employee for orientation, prepare for day one (space, phone, systems access, first-week agenda), and links to onboarding resources.
-- **Welcome Email** — Sent to the new employee with onboarding registration info, Workday task checklist (benefits, payroll, emergency contacts, retirement, training), welcome bag instructions, and People Operations partner contacts.
-- **Finance Email** — Notifies the department's finance group with compensation details, FTE, and recruitment reference number.
+**Welcome Email** — Goes directly to the new employee. Covers orientation registration, Workday tasks they need to complete (benefits enrollment, payroll info, emergency contacts, required training), and introduces their People Operations contacts. The goal is to answer every "what do I do now?" question before they ask it.
 
-**Key design patterns:**
-- Department lookup drives dynamic recipient routing (finance groups, HR partners)
-- SharePoint security groups (HRBucket3/4) resolved at runtime for distribution
-- Compose actions build HTML email bodies with dynamic field references
-- Separate Compose actions for mailto link generation (avoids nested expression/HTML quoting)
-- Error handling sends a high-importance Outlook email on scope failure with a direct link to the flow run history
+**Finance Email** — Goes to the department's finance group with compensation details, FTE, and the recruitment reference number.
 
-### 2. Employee Change — Set Permissions
+The interesting part is the routing — a department lookup table drives who gets what. SharePoint security groups are resolved at runtime so the flow doesn't need hardcoded email lists. If a department's finance partner changes, you update one row in the lookup table and the flow picks it up automatically.
+
+Error handling sends a high-importance Outlook email with a direct link to the failed run, so issues don't go unnoticed.
+
+## Employee Change — Set Permissions
 
 ![Employee Change Set Permissions Flow](screenshots/02-employee-change-set-permissions-flow.png)
 
-**Trigger:** SharePoint — When an item is created
+When an employee change request comes in (promotion, transfer, salary adjustment), the right people need access to review it. This flow provisions SharePoint security group permissions automatically based on the department.
 
-Provisions SharePoint security group permissions when an employee change request is submitted. Routes to the correct permission groups based on the request type and department:
+It resolves four permission groups in parallel — COO, Director, Finance, and Staff — and assigns contributor access. The parallel branching keeps it fast even when group lookups take a moment.
 
-- Resolves department-specific security groups (COO, Director, Finance, Staff)
-- Assigns contributor-level permissions per group
-- Handles multiple permission scopes in parallel branches
-- Error handling with email notification on failure
-
-### 3. Additional Pay — Set Permissions
+## Additional Pay — Set Permissions
 
 ![Additional Pay Set Permissions Flow](screenshots/03-additional-pay-set-permissions-flow.png)
 
-**Trigger:** SharePoint — When an item is created
+Same permission pattern for additional pay requests — bonuses, stipends, supplements, moving expenses. Routes to the correct approval-tier security groups based on department code.
 
-Similar permission provisioning pattern for additional pay requests (bonuses, stipends, supplements). Routes to approval-tier security groups based on department code:
-
-- Parallel resolution of COO, Director, Finance, and Staff permission groups
-- Contributor-level SharePoint group assignment
-- Department-based routing via lookup table
-- Error handling with email notification on failure
+Both permission flows follow the same architecture: trigger on item creation, look up the department, resolve the relevant security groups, assign permissions, and email on failure.

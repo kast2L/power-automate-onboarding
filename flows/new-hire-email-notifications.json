@@ -1,0 +1,499 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_sharepointonline": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "contoso_sharedsharepointonline"
+        },
+        "api": {
+          "name": "shared_sharepointonline"
+        }
+      },
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "contoso_OutlookConnectionReference"
+        },
+        "api": {
+          "name": "shared_office365"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        }
+      },
+      "triggers": {
+        "When_a_new_hire_is_created": {
+          "type": "OpenApiConnectionNotification",
+          "inputs": {
+            "parameters": {
+              "dataset": "https://contoso.sharepoint.com/sites/HR",
+              "table": "00000000-0000-0000-0000-000000000001"
+            },
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetOnNewItems"
+            },
+            "authentication": {
+              "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']",
+              "type": "Raw"
+            }
+          },
+          "runtimeConfiguration": {
+            "concurrency": {
+              "runs": 10
+            }
+          }
+        }
+      },
+      "actions": {
+        "Get_new_hire_details": {
+          "runAfter": {},
+          "type": "OpenApiConnection",
+          "inputs": {
+            "parameters": {
+              "dataset": "https://contoso.sharepoint.com/sites/HR",
+              "table": "00000000-0000-0000-0000-000000000001",
+              "id": "@triggerOutputs()?['body/ID']"
+            },
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItem"
+            },
+            "authentication": {
+              "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']",
+              "type": "Raw"
+            }
+          }
+        },
+        "Email_Notifications_Scope": {
+          "runAfter": {
+            "Get_new_hire_details": [
+              "Succeeded"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "Get_department_lookup_items": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "parameters": {
+                  "dataset": "https://contoso.sharepoint.com/sites/HR",
+                  "table": "00000000-0000-0000-0000-000000000002",
+                  "$filter": "Title eq '@{outputs('Get_new_hire_details')?['body/Recruitment_x0020_No_x002e__x003/Value']}'",
+                  "$top": 1
+                },
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "GetItems"
+                },
+                "authentication": {
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']",
+                  "type": "Raw"
+                }
+              }
+            },
+            "Set_department_record": {
+              "runAfter": {
+                "Get_department_lookup_items": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@first(outputs('Get_department_lookup_items')?['body/value'])"
+            },
+            "Format_start_date": {
+              "runAfter": {
+                "Set_department_record": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@formatDateTime(outputs('Get_new_hire_details')?['body/Start_x0020_Date'], 'dddd, MMMM d, yyyy')"
+            },
+            "Build_email_subject": {
+              "runAfter": {
+                "Format_start_date": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@{outputs('Get_new_hire_details')?['body/Recruitment_x0020_No_x002e_/Value']}: New hire starting @{outputs('Format_start_date')}"
+            },
+            "Resolve_HRBucket3_users": {
+              "runAfter": {
+                "Set_department_record": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://contoso.sharepoint.com/sites/HROperations",
+                  "parameters/method": "GET",
+                  "parameters/uri": "/_api/web/sitegroups/getbyname('HRBucket3')/users?$select=Email",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata"
+                  }
+                },
+                "authentication": {
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']",
+                  "type": "Raw"
+                }
+              }
+            },
+            "Build_HRBucket3_emails": {
+              "runAfter": {
+                "Resolve_HRBucket3_users": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Resolve_HRBucket3_users')['value']",
+                "select": "@item()['Email']"
+              }
+            },
+            "Resolve_HRBucket4_users": {
+              "runAfter": {
+                "Set_department_record": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://contoso.sharepoint.com/sites/HROperations",
+                  "parameters/method": "GET",
+                  "parameters/uri": "/_api/web/sitegroups/getbyname('HRBucket4')/users?$select=Email",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata"
+                  }
+                },
+                "authentication": {
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']",
+                  "type": "Raw"
+                }
+              }
+            },
+            "Build_HRBucket4_emails": {
+              "runAfter": {
+                "Resolve_HRBucket4_users": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Resolve_HRBucket4_users')['value']",
+                "select": "@item()['Email']"
+              }
+            },
+            "Get_finance_sp_group": {
+              "runAfter": {
+                "Set_department_record": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@{if(not(empty(outputs('Set_department_record')?['Finance_x0020_SP_x0020_Group'])), outputs('Set_department_record')?['Finance_x0020_SP_x0020_Group'], 'HRFIN1')}"
+            },
+            "Resolve_Finance_group_users": {
+              "runAfter": {
+                "Get_finance_sp_group": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://contoso.sharepoint.com/sites/HROperations",
+                  "parameters/method": "GET",
+                  "parameters/uri": "/_api/web/sitegroups/getbyname('@{encodeUriComponent(outputs('Get_finance_sp_group'))}')/users?$select=Email",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata"
+                  }
+                },
+                "authentication": {
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']",
+                  "type": "Raw"
+                }
+              }
+            },
+            "Build_Finance_group_emails": {
+              "runAfter": {
+                "Resolve_Finance_group_users": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Resolve_Finance_group_users')['value']",
+                "select": "@item()['Email']"
+              }
+            },
+            "Build_supervisor_to_recipients": {
+              "runAfter": {
+                "Build_HRBucket3_emails": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@{if(not(empty(outputs('Get_new_hire_details')?['body/Supervisor_x0020_Name/EMail'])), concat(outputs('Get_new_hire_details')?['body/Supervisor_x0020_Name/EMail'], ';'), '')}@{if(not(empty(outputs('Get_new_hire_details')?['body/Onboarding_x0020_Ambassador/EMail'])), concat(outputs('Get_new_hire_details')?['body/Onboarding_x0020_Ambassador/EMail'], ';'), '')}@{join(body('Build_HRBucket3_emails'), ';')}"
+            },
+            "Build_supervisor_cc_recipients": {
+              "runAfter": {
+                "Build_HRBucket4_emails": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "hr.engagement@contoso.com;@{join(body('Build_HRBucket4_emails'), ';')}"
+            },
+            "Build_supervisor_email_body": {
+              "runAfter": {
+                "Build_email_subject": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "<p>@{outputs('Get_new_hire_details')?['body/Supervisor_x0020_Name/DisplayName']},<br><br>The competitive/confidential requisition request @{outputs('Get_new_hire_details')?['body/Recruitment_x0020_No_x002e_/Value']} has been completed and <b>@{outputs('Get_new_hire_details')?['body/Title']}</b> will be joining Contoso Corp soon.<br><br><b>Supervisor Action Required</b><br>Strong onboarding can improve retention by up to 82%! Please complete the following steps to support your new employee:<br><br>1. <b>Register your employee for Contoso Corp Orientation</b><br>Supervisors are responsible for <a href=\"https://contoso.sharepoint.com/sites/EngagementServices/SitePages/New-Employee-Hub.aspx\">enrolling new hires in Corp Orientation</a> through Workday. This ensures your employee receives KE-wide onboarding resources and milestones.<br><br>2. <b>Prepare for Day One</b><br>&bull; Connect with appropriate teams to set up space and phone<br>&bull; Notify your team and key partners<br>&bull; Create a first-week agenda (role expectations, systems, schedule)<br>&bull; Remind your new employee to set up their ASURITE ID (instructions provided in their Corp welcome email)<br>&bull; Benefits-eligible employees must register for New Employee Orientation<br>&bull; Request appropriate system and building access<br><br><b>Resources</b><br>&bull; Corp Onboarding Toolkit &amp; Templates: <a href=\"https://contoso.sharepoint.com/sites/EngagementServices/SitePages/New-Employee-Hub.aspx\">Onboarding Corp Suite Link</a> (access will be auto-granted to your new hire a few days after hire)<br>&bull; Additional Onboarding Resources: <a href=\"https://contoso.sharepoint.com/sites/HR/SitePages/New-Employee.aspx\">Onboarding Resources Link</a><br><br><table width=\"800\" border=\"0\" cellspacing=\".5\" cellpadding=\".5\"><tbody><tr><th scope=\"row\" align=\"left\">Job Title:</th><td>@{outputs('Get_new_hire_details')?['body/Recruitment_x0020_No_x002e__x0030/Value']}</td></tr><tr><th scope=\"row\" align=\"left\">Contoso ID:</th><td>@{outputs('Get_new_hire_details')?['body/ASU_x0020_ID']}</td></tr><tr><th scope=\"row\" align=\"left\">Department:</th><td>@{outputs('Get_new_hire_details')?['body/Recruitment_x0020_No_x002e__x00314/Value']}</td></tr><tr><th scope=\"row\" align=\"left\">Supervisor:</th><td>@{outputs('Get_new_hire_details')?['body/Recruitment_x0020_No_x002e__x00311/Value']}</td></tr><tr><th scope=\"row\" align=\"left\">Onboarding Ambassador:</th><td>@{outputs('Get_new_hire_details')?['body/Onboarding_x0020_Ambassador/DisplayName']}</td></tr><tr><th scope=\"row\" align=\"left\">Start Date:</th><td>@{outputs('Format_start_date')}</td></tr><tr><th scope=\"row\" align=\"left\">Campus/Building:</th><td>@{outputs('Get_new_hire_details')?['body/Campus_x002f_Building/Value']}</td></tr><tr><th scope=\"row\" align=\"left\">Office/Cubicle:</th><td>@{outputs('Get_new_hire_details')?['body/Office_x002f_Cubicle_x0020_No_x0']}</td></tr><tr><th scope=\"row\" align=\"left\">Work Phone:</th><td>@{outputs('Get_new_hire_details')?['body/Work_x0020_Phone_x0020_No_x002e_']}</td></tr><tr><th scope=\"row\" align=\"left\">Supervisory Position:</th><td>@{outputs('Get_new_hire_details')?['body/Supervisory_x0020_Position/Value']}</td></tr></tbody></table><br><br></p>"
+            },
+            "Create_supervisor_email_record": {
+              "runAfter": {
+                "Build_supervisor_to_recipients": [
+                  "Succeeded"
+                ],
+                "Build_supervisor_cc_recipients": [
+                  "Succeeded"
+                ],
+                "Build_supervisor_email_body": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "parameters": {
+                  "dataset": "https://contoso.sharepoint.com/sites/HROperations",
+                  "table": "00000000-0000-0000-0000-000000000003",
+                  "item/Title": "Message",
+                  "item/Subject": "@outputs('Build_email_subject')",
+                  "item/Body": "@outputs('Build_supervisor_email_body')",
+                  "item/To": "@{outputs('Build_supervisor_to_recipients')}",
+                  "item/CC": "@{outputs('Build_supervisor_cc_recipients')}",
+                  "item/Status/Value": "Pending",
+                  "item/Footer": "1"
+                },
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "PostItem"
+                },
+                "authentication": {
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']",
+                  "type": "Raw"
+                }
+              }
+            },
+            "Build_finance_email_body": {
+              "runAfter": {
+                "Build_email_subject": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "<p>@{outputs('Get_new_hire_details')?['body/Title']} will be joining Contoso Corp soon.<br><br><table width=\"800\" border=\"0\" cellspacing=\".5\" cellpadding=\".5\"><tbody><tr><th scope=\"row\" align=\"left\">Start Date:</th><td>@{outputs('Format_start_date')}</td></tr><tr><th scope=\"row\" align=\"left\">Contoso ID:</th><td>@{outputs('Get_new_hire_details')?['body/ASU_x0020_ID']}</td></tr><tr><th scope=\"row\" align=\"left\">ASURITE ID:</th><td>@{outputs('Get_new_hire_details')?['body/asurite_x0020_ID']}</td></tr><tr><th scope=\"row\" align=\"left\">Email Address:</th><td>@{outputs('Get_new_hire_details')?['body/Email_x0020_Address']}</td></tr><tr><th scope=\"row\" align=\"left\">Job Title:</th><td>@{outputs('Get_new_hire_details')?['body/Recruitment_x0020_No_x002e__x0030/Value']}</td></tr><tr><th scope=\"row\" align=\"left\">Salary/Hourly Wage:</th><td>@{outputs('Get_new_hire_details')?['body/Starting_x0020_Annual_x0020_or_x']}</td></tr><tr><th scope=\"row\" align=\"left\">FTE:</th><td>@{outputs('Get_new_hire_details')?['body/Recruitment_x0020_No_x002e__x0032/Value']}</td></tr><tr><th scope=\"row\" align=\"left\">Department:</th><td>@{outputs('Get_new_hire_details')?['body/Recruitment_x0020_No_x002e__x00314/Value']}</td></tr><tr><th scope=\"row\" align=\"left\">Supervisor:</th><td>@{outputs('Get_new_hire_details')?['body/Recruitment_x0020_No_x002e__x00311/Value']}</td></tr><tr><th scope=\"row\" align=\"left\">Onboarding Ambassador:</th><td>@{outputs('Get_new_hire_details')?['body/Onboarding_x0020_Ambassador/DisplayName']}</td></tr><tr><th scope=\"row\" align=\"left\">Campus/Building:</th><td>@{outputs('Get_new_hire_details')?['body/Campus_x002f_Building/Value']}</td></tr><tr><th scope=\"row\" align=\"left\">Office/Cubicle:</th><td>@{outputs('Get_new_hire_details')?['body/Office_x002f_Cubicle_x0020_No_x0']}</td></tr><tr><th scope=\"row\" align=\"left\">Work Phone:</th><td>@{outputs('Get_new_hire_details')?['body/Work_x0020_Phone_x0020_No_x002e_']}</td></tr><tr><th scope=\"row\" align=\"left\">Recruitment No.:</th><td>@{outputs('Get_new_hire_details')?['body/Recruitment_x0020_No_x002e_/Value']}</td></tr><tr><th scope=\"row\" align=\"left\">Approved Moving Expenses Amt:</th><td>@{outputs('Get_new_hire_details')?['body/MovingExpensesAmount']}</td></tr></tbody></table><br><br></p>"
+            },
+            "Build_finance_to_recipients": {
+              "runAfter": {
+                "Build_Finance_group_emails": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@{if(not(empty(outputs('Set_department_record')?['Finance_x0020_Partner'])), concat(outputs('Set_department_record')?['Finance_x0020_Partner'], ';'), '')}@{join(body('Build_Finance_group_emails'), ';')}"
+            },
+            "Create_finance_email_record": {
+              "runAfter": {
+                "Build_finance_email_body": [
+                  "Succeeded"
+                ],
+                "Build_finance_to_recipients": [
+                  "Succeeded"
+                ],
+                "Get_finance_sp_group": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "parameters": {
+                  "dataset": "https://contoso.sharepoint.com/sites/HROperations",
+                  "table": "00000000-0000-0000-0000-000000000003",
+                  "item/Title": "Message",
+                  "item/Subject": "@outputs('Build_email_subject')",
+                  "item/Body": "@outputs('Build_finance_email_body')",
+                  "item/To": "@{outputs('Build_finance_to_recipients')}",
+                  "item/Status/Value": "Pending",
+                  "item/Footer": "1"
+                },
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "PostItem"
+                },
+                "authentication": {
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']",
+                  "type": "Raw"
+                }
+              }
+            },
+            "Build_welcome_email_body": {
+              "runAfter": {
+                "Build_email_subject": [
+                  "Succeeded"
+                ],
+                "Build_TAP_link": [
+                  "Succeeded"
+                ],
+                "Build_TRP_link": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "<p>Hello @{outputs('Get_new_hire_details')?['body/Title']},<br><br>Welcome to Contoso University\u2019s Contoso Corp! We\u2019re excited to have you joining us and look forward to supporting you as you begin your role.<br><br><b>Contoso Corp Onboarding</b><br>As part of your onboarding experience, you are invited to attend Contoso Corp Orientation (Corp Orientation). You may choose to attend in person or virtually, whichever works best for you. Register for Contoso Corp Orientation: <a href=\"https://contoso.sharepoint.com/sites/EngagementServices/SitePages/New-Employee-Hub.aspx\">Corp Onboarding</a> (access will be auto-granted within a few days of hire).<br><br>You\u2019ll also receive required university onboarding tasks directly through Workday. Be sure to log into Workday to view your professional data and complete essential onboarding tasks, such as:<br><br>&bull; Enroll in benefits (if applicable)<br>&bull; Enter your payroll and tax information<br>&bull; List your emergency contacts<br>&bull; Select a retirement plan<br>&bull; Sign up for new employee orientation<br>&bull; Take required training<br><br><b>Welcome Bag</b><br>We invite you to complete the Welcome Bag form so your welcome bag can be assembled for you.<br><br><b>Stay Connected</b><br>You\u2019ll receive access to the Contoso Corp Employee Newsletter, which highlights upcoming engagement events, employee spotlights, and helpful resources. Keep an eye out for this in your email!<br><br>Your supervisor and/or onboarding ambassador (copied) will be reaching out soon with details about your first day, including where to park, where to meet, and what to expect. If you have any questions in the meantime, please don\u2019t hesitate to reach out.<br><br>Your People Operations partners are as follows:<br>&bull; Talent Acquisition Partner: @{outputs('Build_TAP_link')}<br>&bull; Total Rewards Partner: @{outputs('Build_TRP_link')}<br><br>Welcome again, we\u2019re glad you\u2019re here!<br><br>Best regards,<br>Contoso Corp People Operations &amp; Engagement Services<br>hr.engagement@contoso.com</p>"
+            },
+            "Build_welcome_to_recipients": {
+              "runAfter": {
+                "Build_email_subject": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@{outputs('Get_new_hire_details')?['body/Email_x0020_Address']}"
+            },
+            "Build_welcome_cc_recipients": {
+              "runAfter": {
+                "Build_HRBucket4_emails": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@{if(not(empty(outputs('Get_new_hire_details')?['body/Supervisor_x0020_Name/EMail'])), concat(outputs('Get_new_hire_details')?['body/Supervisor_x0020_Name/EMail'], ';'), '')}@{if(not(empty(outputs('Get_new_hire_details')?['body/Onboarding_x0020_Ambassador/EMail'])), concat(outputs('Get_new_hire_details')?['body/Onboarding_x0020_Ambassador/EMail'], ';'), '')}@{join(body('Build_HRBucket4_emails'), ';')}"
+            },
+            "Create_welcome_email_record": {
+              "runAfter": {
+                "Build_welcome_email_body": [
+                  "Succeeded"
+                ],
+                "Build_welcome_to_recipients": [
+                  "Succeeded"
+                ],
+                "Build_welcome_cc_recipients": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "parameters": {
+                  "dataset": "https://contoso.sharepoint.com/sites/HROperations",
+                  "table": "00000000-0000-0000-0000-000000000003",
+                  "item/Title": "Message",
+                  "item/Subject": "Welcome to Contoso Corp at ASU!",
+                  "item/Body": "@outputs('Build_welcome_email_body')",
+                  "item/To": "@{outputs('Build_welcome_to_recipients')}",
+                  "item/CC": "@{outputs('Build_welcome_cc_recipients')}",
+                  "item/Status/Value": "Pending",
+                  "item/Footer": "1"
+                },
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "PostItem"
+                },
+                "authentication": {
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']",
+                  "type": "Raw"
+                }
+              }
+            },
+            "Build_TAP_link": {
+              "runAfter": {
+                "Set_department_record": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@{if(not(empty(outputs('Set_department_record')?['HR_x0020_Partner_x0020_Email'])), concat('<a href=\"mailto:', outputs('Set_department_record')?['HR_x0020_Partner_x0020_Email'], '\">', outputs('Set_department_record')?['HR_x0020_Partner_x0020_Email'], '</a>'), 'TBD')}"
+            },
+            "Build_TRP_link": {
+              "runAfter": {
+                "Set_department_record": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@{if(not(empty(outputs('Set_department_record')?['Finance_x0020_Partner'])), concat('<a href=\"mailto:', outputs('Set_department_record')?['Finance_x0020_Partner'], '\">', outputs('Set_department_record')?['Finance_x0020_Partner'], '</a>'), 'TBD')}"
+            }
+          }
+        },
+        "Error_Handling_-_Update_NewHire": {
+          "runAfter": {
+            "Email_Notifications_Scope": [
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "parameters": {
+              "emailMessage/To": "admin@contoso.com",
+              "emailMessage/Subject": "ERROR: New Hire Email Notifications flow failed - Item @{triggerOutputs()?['body/ID']}",
+              "emailMessage/Body": "<p>The <b>New Hire - Email Notifications</b> flow failed or timed out.<br><br><b>New Hire Item ID:</b> @{triggerOutputs()?['body/ID']}<br><b>New Hire Name:</b> @{triggerOutputs()?['body/Title']}<br><b>Time:</b> @{utcNow()}<br><br>Please check the <a href='https://make.powerautomate.com/environments/{env-id}/flows/00000000-0000-0000-0000-100000000001/runs'>flow run history</a> for details.</p>",
+              "emailMessage/Importance": "High"
+            },
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+              "connectionName": "shared_office365",
+              "operationId": "SendEmailV2"
+            },
+            "authentication": {
+              "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['']",
+              "type": "Raw"
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}

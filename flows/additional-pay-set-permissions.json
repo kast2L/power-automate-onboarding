@@ -1,0 +1,484 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_sharepointonline-2": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "contoso_SharePointConnectionReference"
+        },
+        "api": {
+          "name": "shared_sharepointonline"
+        }
+      },
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "contoso_OutlookConnectionReference"
+        },
+        "api": {
+          "name": "shared_office365"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        }
+      },
+      "triggers": {
+        "When_an_item_is_created": {
+          "recurrence": {
+            "interval": 1,
+            "frequency": "Minute"
+          },
+          "splitOn": "@triggerOutputs()?['body/value']",
+          "metadata": {
+            "operationMetadataId": "e200879a-3a12-46e1-a21f-c4a36eb34101"
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline-2",
+              "operationId": "GetOnNewItems",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+            },
+            "parameters": {
+              "dataset": "https://contoso.sharepoint.com/sites/HR",
+              "table": "e1f57ffe-a82e-434f-97b1-875a9d434d30"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "actions": {
+        "Check_Department_has_value": {
+          "actions": {
+            "Get_department_record": {
+              "runAfter": {},
+              "metadata": {
+                "operationMetadataId": "481f73c5-965b-481b-9add-f8ff9944b591"
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_sharepointonline-2",
+                  "operationId": "GetItem",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                },
+                "parameters": {
+                  "dataset": "https://contoso.sharepoint.com/sites/HR",
+                  "table": "00000000-0000-0000-0000-000000000002",
+                  "id": "@triggerBody()?['Department/Id']",
+                  "view": "00000000-0000-0000-0000-000000000005"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Set_Permissions_Scope": {
+              "actions": {
+                "Break_role_inheritance": {
+                  "runAfter": {},
+                  "metadata": {
+                    "operationMetadataId": "3f71735b-9976-4b32-b8cb-097ece8f2999"
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_sharepointonline-2",
+                      "operationId": "HttpRequest",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                    },
+                    "parameters": {
+                      "dataset": "https://contoso.sharepoint.com/sites/HR",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/lists/getbyTitle('Additional Pay')/items(@{triggerBody()?['ID']})/breakroleinheritance(copyRoleAssignments=false, clearSubscopes=true)",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata"
+                      }
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Add_AVP_COO_Group_Permission": {
+                  "actions": {
+                    "Get_AVP_COO_Group_ID": {
+                      "runAfter": {},
+                      "metadata": {
+                        "operationMetadataId": "b51265bc-a440-44b2-acb1-fa1c06413a38"
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline-2",
+                          "operationId": "HttpRequest",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "https://contoso.sharepoint.com/sites/HR",
+                          "parameters/method": "GET",
+                          "parameters/uri": "/_api/web/sitegroups/getbyname('@{encodeUriComponent(outputs('Get_department_record')?['body/AVP_x002f_COO_x0020_SP_x0020_Gro'])}')",
+                          "parameters/headers": {
+                            "Accept": "application/json;odata=nometadata"
+                          }
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "Assign_AVP_COO_Contribute": {
+                      "runAfter": {
+                        "Get_AVP_COO_Group_ID": [
+                          "Succeeded"
+                        ]
+                      },
+                      "metadata": {
+                        "operationMetadataId": "9946fdbc-bc73-4b09-b868-018a8f06803f"
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline-2",
+                          "operationId": "HttpRequest",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "https://contoso.sharepoint.com/sites/HR",
+                          "parameters/method": "POST",
+                          "parameters/uri": "_api/lists/getByTitle('Additional Pay')/items(@{triggerBody()?['ID']})/roleassignments/addroleassignment(principalid=@{body('Get_AVP_COO_Group_ID')['Id']},roledefid=1073741827)",
+                          "parameters/headers": {
+                            "Accept": "application/json;odata=nometadata"
+                          }
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  },
+                  "runAfter": {
+                    "Break_role_inheritance": [
+                      "Succeeded"
+                    ]
+                  },
+                  "expression": {
+                    "not": {
+                      "equals": [
+                        "@outputs('Get_department_record')?['body/AVP_x002f_COO_x0020_SP_x0020_Gro']",
+                        null
+                      ]
+                    }
+                  },
+                  "metadata": {
+                    "operationMetadataId": "22212050-bcba-4a21-9e35-9c30b0e7f459"
+                  },
+                  "type": "If"
+                },
+                "Add_Director_Group_Permission": {
+                  "actions": {
+                    "Get_Director_Group_ID": {
+                      "runAfter": {},
+                      "metadata": {
+                        "operationMetadataId": "6604642b-f601-4e23-92a0-6cfd5dc57845"
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline-2",
+                          "operationId": "HttpRequest",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "https://contoso.sharepoint.com/sites/HR",
+                          "parameters/method": "GET",
+                          "parameters/uri": "/_api/web/sitegroups/getbyname('@{encodeUriComponent(outputs('Get_department_record')?['body/Director_x0020_SP_x0020_Group'])}')",
+                          "parameters/headers": {
+                            "Accept": "application/json;odata=nometadata"
+                          }
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "Assign_Director_Contribute": {
+                      "runAfter": {
+                        "Get_Director_Group_ID": [
+                          "Succeeded"
+                        ]
+                      },
+                      "metadata": {
+                        "operationMetadataId": "145e3a2f-f36e-4606-8a4b-da76ae6968e2"
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline-2",
+                          "operationId": "HttpRequest",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "https://contoso.sharepoint.com/sites/HR",
+                          "parameters/method": "POST",
+                          "parameters/uri": "_api/lists/getbyTitle('Additional Pay')/items(@{triggerBody()?['ID']})/roleassignments/addroleassignment(principalid=@{body('Get_Director_Group_ID')['Id']},roledefid=1073741827)",
+                          "parameters/headers": {
+                            "Accept": "application/json;odata=nometadata"
+                          }
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  },
+                  "runAfter": {
+                    "Break_role_inheritance": [
+                      "Succeeded"
+                    ]
+                  },
+                  "expression": {
+                    "not": {
+                      "equals": [
+                        "@outputs('Get_department_record')?['body/Director_x0020_SP_x0020_Group']",
+                        null
+                      ]
+                    }
+                  },
+                  "metadata": {
+                    "operationMetadataId": "02a3a3f2-fbd6-4304-a0ac-7679c25cb7b0"
+                  },
+                  "type": "If"
+                },
+                "Add_Finance_Group_Permission": {
+                  "actions": {
+                    "Get_Finance_Group_ID": {
+                      "runAfter": {},
+                      "metadata": {
+                        "operationMetadataId": "22324b24-3228-405c-bc99-696f2d3b1ca9"
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline-2",
+                          "operationId": "HttpRequest",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "https://contoso.sharepoint.com/sites/HR",
+                          "parameters/method": "GET",
+                          "parameters/uri": "/_api/web/sitegroups/getbyname('@{encodeUriComponent(outputs('Get_department_record')?['body/Finance_x0020_SP_x0020_Group'])}')",
+                          "parameters/headers": {
+                            "Accept": "application/json;odata=nometadata"
+                          }
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "Assign_Finance_Contribute": {
+                      "runAfter": {
+                        "Get_Finance_Group_ID": [
+                          "Succeeded"
+                        ]
+                      },
+                      "metadata": {
+                        "operationMetadataId": "73b5e1da-15e0-42c4-b36f-8176c1c5eaa7"
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline-2",
+                          "operationId": "HttpRequest",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "https://contoso.sharepoint.com/sites/HR",
+                          "parameters/method": "POST",
+                          "parameters/uri": "_api/lists/getbyTitle('Additional Pay')/items(@{triggerBody()?['ID']})/roleassignments/addroleassignment(principalid=@{body('Get_Finance_Group_ID')['Id']},roledefid=1073741827)",
+                          "parameters/headers": {
+                            "Accept": "application/json;odata=nometadata"
+                          }
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  },
+                  "runAfter": {
+                    "Break_role_inheritance": [
+                      "Succeeded"
+                    ]
+                  },
+                  "expression": {
+                    "not": {
+                      "equals": [
+                        "@outputs('Get_department_record')?['body/Finance_x0020_SP_x0020_Group']",
+                        null
+                      ]
+                    }
+                  },
+                  "metadata": {
+                    "operationMetadataId": "1f8e6b7c-4d01-4104-b815-6154e62bf178"
+                  },
+                  "type": "If"
+                },
+                "Get_HR_Staff_Group_ID": {
+                  "runAfter": {
+                    "Break_role_inheritance": [
+                      "Succeeded"
+                    ]
+                  },
+                  "metadata": {
+                    "operationMetadataId": "6e98cb77-649c-4d18-8df5-74d24078743a"
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_sharepointonline-2",
+                      "operationId": "HttpRequest",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                    },
+                    "parameters": {
+                      "dataset": "https://contoso.sharepoint.com/sites/HR",
+                      "parameters/method": "GET",
+                      "parameters/uri": "/_api/web/sitegroups/getbyname('DL.HR.Staff')",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata"
+                      }
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Assign_HR_Staff_Contribute": {
+                  "runAfter": {
+                    "Get_HR_Staff_Group_ID": [
+                      "Succeeded"
+                    ]
+                  },
+                  "metadata": {
+                    "operationMetadataId": "5f54d272-4836-4f10-8257-8af2404bee85"
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_sharepointonline-2",
+                      "operationId": "HttpRequest",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                    },
+                    "parameters": {
+                      "dataset": "https://contoso.sharepoint.com/sites/HR",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/lists/getByTitle('Additional Pay')/items(@{triggerBody()?['ID']})/roleassignments/addroleassignment(principalid=@{body('Get_HR_Staff_Group_ID')['Id']},roledefid=1073741827)",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata"
+                      }
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Get_Creator_User_ID": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "parameters": {
+                      "dataset": "https://contoso.sharepoint.com/sites/HR",
+                      "parameters/method": "GET",
+                      "parameters/uri": "/_api/web/ensureuser(@v)?@v='@{encodeUriComponent(triggerBody()?['Author/Claims'])}'",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata"
+                      }
+                    },
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "operationId": "HttpRequest",
+                      "connectionName": "shared_sharepointonline-2"
+                    }
+                  },
+                  "runAfter": {
+                    "Break_role_inheritance": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Assign_Creator_Contribute": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "parameters": {
+                      "dataset": "https://contoso.sharepoint.com/sites/HR",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/lists/getByTitle('Additional Pay')/items(@{triggerBody()?['ID']})/roleassignments/addroleassignment(principalid=@{body('Get_Creator_User_ID')['Id']},roledefid=1073741827)",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata"
+                      }
+                    },
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "operationId": "HttpRequest",
+                      "connectionName": "shared_sharepointonline-2"
+                    }
+                  },
+                  "runAfter": {
+                    "Get_Creator_User_ID": [
+                      "Succeeded"
+                    ]
+                  }
+                }
+              },
+              "runAfter": {
+                "Get_department_record": [
+                  "Succeeded"
+                ]
+              },
+              "metadata": {
+                "operationMetadataId": "a378d81b-22e7-429a-8aa8-4d9989071163"
+              },
+              "type": "Scope"
+            },
+            "Error_Handling_-_Send_Notification": {
+              "runAfter": {
+                "Set_Permissions_Scope": [
+                  "Failed",
+                  "TimedOut"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "parameters": {
+                  "emailMessage/To": "admin@contoso.com",
+                  "emailMessage/Subject": "ERROR: Additional Pay - Set Permissions flow failed - Item @{triggerBody()?['ID']}",
+                  "emailMessage/Body": "<p>The <b>Additional Pay - Set Permissions</b> flow failed or timed out.<br><br><b>Item ID:</b> @{triggerBody()?['ID']}<br><b>Title:</b> @{triggerBody()?['Title']}<br><b>Time:</b> @{utcNow()}<br><br>Please check the <a href='https://make.powerautomate.com/environments/{env-id}/flows/00000000-0000-0000-0000-100000000004/runs'>flow run history</a> for details.</p>",
+                  "emailMessage/Importance": "High"
+                },
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+                  "connectionName": "shared_office365",
+                  "operationId": "SendEmailV2"
+                },
+                "authentication": {
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']",
+                  "type": "Raw"
+                }
+              }
+            }
+          },
+          "runAfter": {},
+          "expression": {
+            "and": [
+              {
+                "not": {
+                  "equals": [
+                    "@triggerOutputs()?['body/Department/Id']",
+                    null
+                  ]
+                }
+              }
+            ]
+          },
+          "metadata": {
+            "operationMetadataId": "bb75db36-890d-45fb-993a-de15d386f689"
+          },
+          "type": "If"
+        }
+      }
+    },
+    "templateName": ""
+  },
+  "schemaVersion": "1.0.0.0"
+}

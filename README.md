@@ -1,6 +1,6 @@
 # I Automated Our Entire HR Onboarding Email Process With Power Automate. Here's How.
 
-Every time we hired someone, the same thing happened.
+We were sending hundreds of manual onboarding emails a year across 7 departments. Now we send zero.
 
 HR would create the new hire record. Then someone would manually email the supervisor with onboarding instructions. Someone else would email finance with comp details. And somewhere along the way, the new employee would get a welcome message — sometimes on time, sometimes not, sometimes missing half the information they needed.
 
@@ -18,11 +18,17 @@ Here's what I built and the design decisions behind it.
 
 This is the one that replaced the most manual work.
 
-The trigger is simple — when HR creates a new hire record in SharePoint, the flow fires. From there, it sends three separate emails to three different audiences, each with different content:
+The trigger is simple — when HR creates a new hire record in SharePoint, the flow fires. From there, it sends three separate emails to three different audiences, each with different content.
 
-**The Supervisor Email** goes to the hiring manager and the onboarding ambassador. It's not just a heads-up — it's a full action checklist. Register the employee for orientation. Set up their workspace. Build a first-week agenda. Request system access. Every link they need is embedded in the email so nobody has to dig through SharePoint looking for the right onboarding page.
+**The Supervisor Email** goes to the hiring manager and the onboarding ambassador.
 
-**The Welcome Email** goes directly to the new employee. This one matters because day-one anxiety is real. It covers orientation registration, walks them through what they need to do in Workday (benefits, payroll, emergency contacts, required training), tells them about the welcome bag, and introduces their People Operations contacts by name. The goal: answer every "what do I do now?" question before they think to ask it.
+It's not just a heads-up — it's a full action checklist. Register the employee for orientation. Set up their workspace. Build a first-week agenda. Request system access. Every link they need is embedded in the email so nobody has to dig through SharePoint looking for the right onboarding page.
+
+**The Welcome Email** goes directly to the new employee.
+
+This one matters because day-one anxiety is real. It covers orientation registration, walks them through what they need to do in Workday (benefits, payroll, emergency contacts, required training), tells them about the welcome bag, and introduces their People Operations contacts by name.
+
+The goal: answer every "what do I do now?" question before they think to ask it.
 
 **The Finance Email** goes to the department's finance group with comp details, FTE, and the recruitment reference number. Straightforward, but critical for the people who need to set up funding.
 
@@ -39,6 +45,7 @@ I also built the email bodies using separate Compose actions for each section �
 ### Error Handling That Actually Works
 
 If the flow fails, it sends a high-importance Outlook email with:
+
 - Which new hire record failed
 - The timestamp
 - A direct link to the failed flow run
@@ -61,26 +68,26 @@ Triggers on item creation. Looks up the department. Resolves four permission gro
 
 The parallel branching was a deliberate choice. Each group lookup hits SharePoint independently, so they run concurrently instead of waiting on each other. Faster execution, and if one group fails, it doesn't block the others.
 
+Both permission flows also break role inheritance and explicitly add the record creator back with Contribute access — so the person who submitted the request never loses visibility into their own item.
+
 ### Additional Pay Permissions
 
 ![Additional Pay Set Permissions Flow](screenshots/03-additional-pay-set-permissions-flow.png)
 
 Same architecture, different trigger list. Routes to approval-tier security groups based on department code.
 
-Both flows share the same pattern: trigger on creation, department lookup, parallel group resolution, permission assignment, and email on failure. Once you build one, the second is mostly configuration.
+Both flows share the same pattern: trigger on creation, department lookup, parallel group resolution, creator permission grant, and email on failure. Once you build one, the second is mostly configuration.
 
 ---
 
 ## What I'd Tell Someone Building Something Similar
 
-**Start with the lookup table pattern.** If your routing logic depends on organizational structure, put it in a SharePoint list, not in the flow. You'll thank yourself in six months when someone changes roles and you don't have to republish anything.
+1. **Start with the lookup table pattern.** If your routing logic depends on organizational structure, put it in a SharePoint list, not in the flow. You'll thank yourself in six months when someone changes roles and you don't have to republish anything.
 
-**Use Compose actions to build your email HTML.** It's tempting to put everything inline in the "Create item" or "Send email" action. Don't. Break it into pieces. Your future self reading the flow will appreciate it.
+2. **Use Compose actions to build your email HTML.** It's tempting to put everything inline in the "Create item" or "Send email" action. Don't. Break it into pieces. Your future self reading the flow will appreciate it.
 
-**Parallel branches are your friend for independent lookups.** If two things don't depend on each other, don't run them sequentially. Power Automate handles parallel execution well and it makes a real difference when you're resolving multiple security groups.
+3. **Parallel branches are your friend for independent lookups.** If two things don't depend on each other, don't run them sequentially. Power Automate handles parallel execution well and it makes a real difference when you're resolving multiple security groups.
 
-**Always build error handling that notifies someone.** A flow that fails silently is worse than no automation at all. An Outlook email with a link to the failed run takes five minutes to set up and saves hours of detective work.
+4. **Always build error handling that notifies someone.** A flow that fails silently is worse than no automation at all. An Outlook email with a link to the failed run takes five minutes to set up and saves hours of detective work.
 
----
-
-*If you're building something similar or have questions about the architecture, feel free to reach out. Happy to talk through the design.*
+5. **Break inheritance carefully.** If you're using `breakroleinheritance(copyRoleAssignments=false)`, remember to add the record creator back explicitly. Otherwise the person who submitted the request loses access to their own item.

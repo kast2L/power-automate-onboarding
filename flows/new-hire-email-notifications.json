@@ -462,7 +462,7 @@
                 ]
               },
               "type": "Compose",
-              "inputs": "@{if(not(empty(outputs('Set_department_record')?['Finance_x0020_Partner'])), concat('<a href=\"mailto:', outputs('Set_department_record')?['Finance_x0020_Partner'], '\">', outputs('Set_department_record')?['Finance_x0020_Partner'], '</a>'), 'TBD')}"
+              "inputs": "@{if(not(empty(outputs('Set_department_record')?['Payroll_x0020_Contact'])), concat('<a href=\"mailto:', outputs('Set_department_record')?['Payroll_x0020_Contact'], '\">', outputs('Set_department_record')?['Payroll_x0020_Contact'], '</a>'), 'TBD')}"
             }
           }
         },
